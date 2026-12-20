@@ -31,12 +31,20 @@ impl CuDFGroupBy {
     /// The keys determine how rows are grouped. Rows with matching key
     /// values will be grouped together for aggregation.
     pub fn from_table_view(view: CuDFTableView) -> Self {
+        Self::from_table_view_with_null_policy(view, NullPolicy::Exclude)
+    }
+
+    /// Like [`CuDFGroupBy::from_table_view`], choosing what happens to rows whose keys
+    /// contain NULL: [`NullPolicy::Exclude`] drops them (cuDF's default);
+    /// [`NullPolicy::Include`] keeps them, with NULL keys equal to each other (SQL's
+    /// GROUP BY semantics).
+    pub fn from_table_view_with_null_policy(view: CuDFTableView, null_policy: NullPolicy) -> Self {
         let stream = view.execution_stream();
         let column_order: &[i32] = &[];
         let null_precedence: &[i32] = &[];
         let inner = ffi::groupby_create(
             view.inner(),
-            NullPolicy::Exclude as i32,
+            null_policy as i32,
             Sorted::No as i32,
             column_order,
             null_precedence,
@@ -368,11 +376,53 @@ mod tests {
         let schema = Arc::new(Schema::new(vec![Field::new(
             "key",
             keys.data_type().clone(),
-            false,
+            keys.null_count() > 0,
         )]));
         let keys_data = keys.to_data();
         let batch = RecordBatch::try_new(schema, vec![make_array(keys_data)])?;
         CuDFTable::try_from_arrow_host(batch)
+    }
+
+    #[test]
+    fn test_null_keys_excluded_or_included() -> std::result::Result<(), Box<dyn std::error::Error>>
+    {
+        // keys [1, NULL, 1, NULL], values [1, 2, 3, 4]
+        let keys = Int32Array::from(vec![Some(1), None, Some(1), None]);
+        let values = Int64Array::from(vec![1, 2, 3, 4]);
+        let mut sums = Vec::new();
+        for policy in [NullPolicy::Exclude, NullPolicy::Include] {
+            let values_col = CuDFColumn::try_from_arrow_host(&values)?;
+            let groupby = CuDFGroupBy::from_table_view_with_null_policy(
+                make_keys_table(&keys)?.into_view(),
+                policy,
+            );
+            let mut request = AggregationRequest::from_column_view(values_col.into_view());
+            request.add(AggregationOp::SUM.group_by());
+            let (result_keys, results) = groupby.aggregate([request])?;
+            let keys_out = result_keys.into_view().to_arrow_host()?;
+            let sum = results
+                .into_iter()
+                .next()
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            let sum = sum.into_view().to_arrow_host()?;
+            let sum = sum.as_any().downcast_ref::<Int64Array>().unwrap().clone();
+            let keys_out = keys_out
+                .column(0)
+                .as_any()
+                .downcast_ref::<Int32Array>()
+                .unwrap()
+                .clone();
+            let mut groups: Vec<(Option<i32>, i64)> =
+                keys_out.iter().zip(sum.values().iter().copied()).collect();
+            groups.sort();
+            sums.push(groups);
+        }
+        assert_eq!(sums[0], vec![(Some(1), 4)]);
+        assert_eq!(sums[1], vec![(None, 6), (Some(1), 4)]);
+        Ok(())
     }
 
     fn run_single_group_agg<T: Array + Clone + 'static>(

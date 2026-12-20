@@ -50,6 +50,7 @@ pub use join::{
     cross_join, full_join, inner_join, left_anti_join, left_join, left_semi_join,
     CuDFFilteredHashJoinArgs, CuDFHashJoin, CuDFNullEquality,
 };
+pub use libcudf_sys::NullPolicy;
 pub use operations::{apply_boolean_mask, cast, gather, gather_unchecked, slice_column};
 #[allow(deprecated)]
 pub use pinned::synchronize_default_stream;
