@@ -283,6 +283,27 @@ pub fn bit_cast(column: &CuDFColumnView, target_type: &DataType) -> Result<CuDFC
     CuDFColumn::try_from_inner_on_stream(result, execution_stream)
 }
 
+/// Dictionary-encodes `column`: its distinct non-NULL values (sorted) and, per row, the
+/// position of its value as Int32. A NULL row's position is the number of keys (out of
+/// bounds), so [`gather`] of anything computed from the keys gives NULL there.
+pub fn dictionary_encode(column: &CuDFColumnView) -> Result<(CuDFColumn, CuDFColumn), CuDFError> {
+    let execution_stream = column.execution_stream();
+    // SAFETY: `execution_stream` outlives `stream`, which is used only during this call.
+    let stream = unsafe { execution_stream.view()? };
+    let mr = ffi::get_current_device_resource_ref();
+    let mut parts =
+        ffi::dictionary_encode(column.inner(), stream_ref(&stream)?, resource_ref(&mr)?)?;
+    let mut parts = parts
+        .as_mut()
+        .ok_or(CuDFError::NullHandle("dictionary parts"))?;
+    let keys = ffi::dictionary_take_keys(parts.as_mut())?;
+    let indices = ffi::dictionary_take_indices(parts)?;
+    Ok((
+        CuDFColumn::try_from_inner_on_stream(keys, execution_stream.clone())?,
+        CuDFColumn::try_from_inner_on_stream(indices, execution_stream)?,
+    ))
+}
+
 /// Row i of the result is `lhs[i]` where `mask[i]` is true, else `rhs[i]` (a NULL mask value
 /// picks `rhs`, as SQL's CASE WHEN does). `lhs` and `rhs` must have the same type, and all
 /// three the same length.
@@ -317,6 +338,21 @@ pub fn copy_if_else(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dictionary_encode_gives_keys_and_positions() -> Result<(), Box<dyn std::error::Error>> {
+        use arrow::array::{Int32Array, StringArray};
+        let words = StringArray::from(vec![Some("b"), None, Some("a"), Some("b")]);
+        let column = std::sync::Arc::new(CuDFColumn::try_from_arrow_host(&words)?).view();
+        let (keys, indices) = dictionary_encode(&column)?;
+        let keys = std::sync::Arc::new(keys).view().to_arrow_host()?;
+        let keys = keys.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(keys.iter().collect::<Vec<_>>(), vec![Some("a"), Some("b")]);
+        let indices = std::sync::Arc::new(indices).view().to_arrow_host()?;
+        let indices = indices.as_any().downcast_ref::<Int32Array>().unwrap();
+        assert_eq!(indices.values().to_vec(), vec![1, 2, 0, 1]);
+        Ok(())
+    }
+
     #[test]
     fn copy_if_else_picks_rhs_for_false_and_null() -> Result<(), Box<dyn std::error::Error>> {
         use arrow::array::{BooleanArray, StringArray};

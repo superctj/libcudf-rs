@@ -37,6 +37,7 @@ pub mod ffi {
         include!("libcudf-sys/src/string_attributes.h");
         include!("libcudf-sys/src/string_search.h");
         include!("libcudf-sys/src/selection.h");
+        include!("libcudf-sys/src/dictionary.h");
         include!("libcudf-sys/src/stream_compaction.h");
         include!("libcudf-sys/src/version.h");
         include!("libcudf-sys/src/binaryop.h");
@@ -894,6 +895,23 @@ pub mod ffi {
             stream: &CudaStreamView,
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;
+
+        /// Distinct values of a column and, per row, its value's position.
+        type DictionaryParts;
+
+        /// Dictionary-encodes a column (sorted distinct non-NULL keys, INT32 indices; a
+        /// NULL row's index is the number of keys).
+        fn dictionary_encode(
+            input: &ColumnView,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<DictionaryParts>>;
+
+        /// Moves the keys out (once).
+        fn dictionary_take_keys(parts: Pin<&mut DictionaryParts>) -> Result<UniquePtr<Column>>;
+
+        /// Moves the indices out (once).
+        fn dictionary_take_indices(parts: Pin<&mut DictionaryParts>) -> Result<UniquePtr<Column>>;
 
         /// Row i is lhs[i] where mask[i] is valid and true, else rhs[i].
         fn copy_if_else(

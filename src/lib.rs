@@ -55,7 +55,8 @@ pub use join::{
 };
 pub use libcudf_sys::NullPolicy;
 pub use operations::{
-    apply_boolean_mask, bit_cast, cast, copy_if_else, gather, gather_unchecked, slice_column,
+    apply_boolean_mask, bit_cast, cast, copy_if_else, dictionary_encode, gather, gather_unchecked,
+    slice_column,
 };
 #[allow(deprecated)]
 pub use pinned::synchronize_default_stream;
