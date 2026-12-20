@@ -283,6 +283,22 @@ pub fn bit_cast(column: &CuDFColumnView, target_type: &DataType) -> Result<CuDFC
     CuDFColumn::try_from_inner_on_stream(result, execution_stream)
 }
 
+/// `size` consecutive Int64 values starting at `init` (`init, init + 1, ...`).
+pub fn sequence_i64(size: usize, init: i64) -> Result<CuDFColumn, CuDFError> {
+    let init_array = arrow::array::Int64Array::from(vec![init]);
+    let init_scalar =
+        crate::CuDFScalar::try_from_arrow_host(arrow::array::Scalar::new(&init_array))?;
+    let stream = crate::stream::execution_stream()?;
+    let resource = ffi::get_current_device_resource_ref();
+    let column = ffi::sequence_from(
+        crate::errors::usize_to_cudf_size(size, "sequence length")?,
+        init_scalar.inner(),
+        stream_ref(&stream)?,
+        resource_ref(&resource)?,
+    )?;
+    CuDFColumn::try_from_inner(column)
+}
+
 /// Dictionary-encodes `column`: its distinct non-NULL values (sorted) and, per row, the
 /// position of its value as Int32. A NULL row's position is the number of keys (out of
 /// bounds), so [`gather`] of anything computed from the keys gives NULL there.
@@ -338,6 +354,19 @@ pub fn copy_if_else(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sequence_counts_up_from_init() -> Result<(), Box<dyn std::error::Error>> {
+        let column = std::sync::Arc::new(sequence_i64(4, 10)?)
+            .view()
+            .to_arrow_host()?;
+        let column = column
+            .as_any()
+            .downcast_ref::<arrow::array::Int64Array>()
+            .unwrap();
+        assert_eq!(column.values().to_vec(), vec![10, 11, 12, 13]);
+        Ok(())
+    }
+
     #[test]
     fn dictionary_encode_gives_keys_and_positions() -> Result<(), Box<dyn std::error::Error>> {
         use arrow::array::{Int32Array, StringArray};
