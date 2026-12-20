@@ -35,6 +35,7 @@ pub mod ffi {
         include!("libcudf-sys/src/filling.h");
         include!("libcudf-sys/src/hashing.h");
         include!("libcudf-sys/src/string_attributes.h");
+        include!("libcudf-sys/src/string_search.h");
         include!("libcudf-sys/src/stream_compaction.h");
         include!("libcudf-sys/src/version.h");
         include!("libcudf-sys/src/binaryop.h");
@@ -871,6 +872,15 @@ pub mod ffi {
         /// Characters (code points) in each string, as an INT32 column; NULL stays NULL.
         fn strings_count_characters(
             input: &ColumnView,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// SQL LIKE as a BOOL8 column (`%`, `_`, optional one-byte escape); NULL stays NULL.
+        fn strings_like(
+            input: &ColumnView,
+            pattern: &str,
+            escape: &str,
             stream: &CudaStreamView,
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;
