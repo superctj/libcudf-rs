@@ -36,6 +36,7 @@ mod reduction;
 mod scalar;
 mod sort;
 mod stream;
+mod strings;
 mod table;
 mod table_view;
 
@@ -63,6 +64,7 @@ pub use sort::{sort, sort_by_all, stable_sorted_order, SortOrder};
 pub use stream::{
     global_execution_stream, record_batch_execution_stream, CuDFStream, CuDFStreamFlags,
 };
+pub use strings::{count_bytes, count_characters};
 pub use table::*;
 pub use table_view::*;
 

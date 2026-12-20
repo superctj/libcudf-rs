@@ -34,6 +34,7 @@ pub mod ffi {
         include!("libcudf-sys/src/copying.h");
         include!("libcudf-sys/src/filling.h");
         include!("libcudf-sys/src/hashing.h");
+        include!("libcudf-sys/src/string_attributes.h");
         include!("libcudf-sys/src/stream_compaction.h");
         include!("libcudf-sys/src/version.h");
         include!("libcudf-sys/src/binaryop.h");
@@ -856,6 +857,20 @@ pub mod ffi {
         #[rust_name = "concatenate_columns"]
         fn concatenate(
             views: &[UniquePtr<ColumnView>],
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// Bytes in each string (UTF-8), as an INT32 column; NULL stays NULL.
+        fn strings_count_bytes(
+            input: &ColumnView,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// Characters (code points) in each string, as an INT32 column; NULL stays NULL.
+        fn strings_count_characters(
+            input: &ColumnView,
             stream: &CudaStreamView,
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;
