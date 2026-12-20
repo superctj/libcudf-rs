@@ -18,4 +18,15 @@ namespace libcudf_bridge {
         rust::Str escape,
         const CudaStreamView& stream,
         const DeviceAsyncResourceRef& mr);
+
+    /// Replaces each match of the regex `pattern` (cuDF's regex dialect, default flags) with
+    /// `replacement`, where `\1`..`\99` insert capture groups. Every match is replaced.
+    /// Rows without a match are unchanged; NULL stays NULL. Synchronizes `stream` before
+    /// returning.
+    [[nodiscard]] std::unique_ptr<Column> strings_replace_with_backrefs(
+        const ColumnView& input,
+        rust::Str pattern,
+        rust::Str replacement,
+        const CudaStreamView& stream,
+        const DeviceAsyncResourceRef& mr);
 } // namespace libcudf_bridge

@@ -36,6 +36,7 @@ pub mod ffi {
         include!("libcudf-sys/src/hashing.h");
         include!("libcudf-sys/src/string_attributes.h");
         include!("libcudf-sys/src/string_search.h");
+        include!("libcudf-sys/src/selection.h");
         include!("libcudf-sys/src/stream_compaction.h");
         include!("libcudf-sys/src/version.h");
         include!("libcudf-sys/src/binaryop.h");
@@ -881,6 +882,24 @@ pub mod ffi {
             input: &ColumnView,
             pattern: &str,
             escape: &str,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// Regex replace of every match, with `\N` capture-group references; NULL stays NULL.
+        fn strings_replace_with_backrefs(
+            input: &ColumnView,
+            pattern: &str,
+            replacement: &str,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// Row i is lhs[i] where mask[i] is valid and true, else rhs[i].
+        fn copy_if_else(
+            lhs: &ColumnView,
+            rhs: &ColumnView,
+            mask: &ColumnView,
             stream: &CudaStreamView,
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;

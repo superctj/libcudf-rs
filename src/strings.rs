@@ -47,6 +47,29 @@ pub fn like(column: &CuDFColumnView, pattern: &str, escape: &str) -> Result<CuDF
     CuDFColumn::try_from_inner_on_stream(inner, execution_stream)
 }
 
+/// Replaces every match of the regex `pattern` (cuDF's dialect, default flags: `.` doesn't
+/// match a newline, `^`/`$` match only at the ends of the string) with `replacement`, where
+/// `\1`..`\99` insert capture groups. Rows without a match are unchanged; NULL stays NULL.
+/// Errors on an invalid pattern or a non-strings column. Waits for the GPU before returning.
+pub fn replace_with_backrefs(
+    column: &CuDFColumnView,
+    pattern: &str,
+    replacement: &str,
+) -> Result<CuDFColumn, CuDFError> {
+    let execution_stream = column.execution_stream();
+    // SAFETY: `execution_stream` outlives `stream`, which is used only during this call.
+    let stream = unsafe { execution_stream.view()? };
+    let mr = ffi::get_current_device_resource_ref();
+    let inner = ffi::strings_replace_with_backrefs(
+        column.inner(),
+        pattern,
+        replacement,
+        stream_ref(&stream)?,
+        resource_ref(&mr)?,
+    )?;
+    CuDFColumn::try_from_inner_on_stream(inner, execution_stream)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +128,42 @@ mod tests {
         assert_eq!(run("_本", "")?, vec![f, f, None, f, f, f, t]);
         assert_eq!(run("%", "")?, vec![t, t, None, t, t, t, t]);
         assert!(like(&column, "%", "ab").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn replace_with_capture_groups() -> Result<(), Box<dyn std::error::Error>> {
+        let urls = StringArray::from(vec![
+            Some("https://www.example.com/a/b"),
+            Some("http://example.org/"),
+            Some("ftp://x/"),
+            None,
+            Some(""),
+        ]);
+        let column = Arc::new(CuDFColumn::try_from_arrow_host(&urls)?).view();
+        let out = Arc::new(replace_with_backrefs(
+            &column,
+            r"^https?://(?:www\.)?([^/]+)/.*$",
+            r"\1",
+        )?)
+        .view()
+        .to_arrow_host()?;
+        let out: Vec<_> = out
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap()
+            .iter()
+            .map(|s| s.map(str::to_owned))
+            .collect();
+        let expected = [
+            Some("example.com"),
+            Some("example.org"),
+            Some("ftp://x/"),
+            None,
+            Some(""),
+        ];
+        assert_eq!(out, expected.map(|s| s.map(str::to_owned)));
+        assert!(replace_with_backrefs(&column, "(", "").is_err());
         Ok(())
     }
 }

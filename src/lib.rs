@@ -54,7 +54,9 @@ pub use join::{
     CuDFFilteredHashJoinArgs, CuDFHashJoin, CuDFNullEquality,
 };
 pub use libcudf_sys::NullPolicy;
-pub use operations::{apply_boolean_mask, bit_cast, cast, gather, gather_unchecked, slice_column};
+pub use operations::{
+    apply_boolean_mask, bit_cast, cast, copy_if_else, gather, gather_unchecked, slice_column,
+};
 #[allow(deprecated)]
 pub use pinned::synchronize_default_stream;
 pub use pinned::{pin_record_batch, synchronize_execution_stream, PinnedHostBuffer};
@@ -64,7 +66,7 @@ pub use sort::{sort, sort_by_all, stable_sorted_order, SortOrder};
 pub use stream::{
     global_execution_stream, record_batch_execution_stream, CuDFStream, CuDFStreamFlags,
 };
-pub use strings::{count_bytes, count_characters, like};
+pub use strings::{count_bytes, count_characters, like, replace_with_backrefs};
 pub use table::*;
 pub use table_view::*;
 

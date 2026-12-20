@@ -283,8 +283,70 @@ pub fn bit_cast(column: &CuDFColumnView, target_type: &DataType) -> Result<CuDFC
     CuDFColumn::try_from_inner_on_stream(result, execution_stream)
 }
 
+/// Row i of the result is `lhs[i]` where `mask[i]` is true, else `rhs[i]` (a NULL mask value
+/// picks `rhs`, as SQL's CASE WHEN does). `lhs` and `rhs` must have the same type, and all
+/// three the same length.
+pub fn copy_if_else(
+    lhs: &CuDFColumnView,
+    rhs: &CuDFColumnView,
+    mask: &CuDFColumnView,
+) -> Result<CuDFColumn, CuDFError> {
+    let execution_stream = mask.execution_stream();
+    ensure_same_stream(
+        &execution_stream,
+        &lhs.execution_stream(),
+        "copy_if_else lhs",
+    )?;
+    ensure_same_stream(
+        &execution_stream,
+        &rhs.execution_stream(),
+        "copy_if_else rhs",
+    )?;
+    // SAFETY: `execution_stream` outlives `stream`, which is used only during this call.
+    let stream = unsafe { execution_stream.view()? };
+    let mr = ffi::get_current_device_resource_ref();
+    let result = ffi::copy_if_else(
+        lhs.inner(),
+        rhs.inner(),
+        mask.inner(),
+        stream_ref(&stream)?,
+        resource_ref(&mr)?,
+    )?;
+    CuDFColumn::try_from_inner_on_stream(result, execution_stream)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn copy_if_else_picks_rhs_for_false_and_null() -> Result<(), Box<dyn std::error::Error>> {
+        use arrow::array::{BooleanArray, StringArray};
+        let view = |a: &dyn arrow::array::Array| -> Result<_, CuDFError> {
+            Ok(std::sync::Arc::new(CuDFColumn::try_from_arrow_host(a)?).view())
+        };
+        let lhs = view(&StringArray::from(vec![
+            Some("a"),
+            Some("b"),
+            None,
+            Some("d"),
+        ]))?;
+        let rhs = view(&StringArray::from(vec!["w", "x", "y", "z"]))?;
+        let mask = view(&BooleanArray::from(vec![
+            Some(true),
+            Some(false),
+            Some(true),
+            None,
+        ]))?;
+        let out = std::sync::Arc::new(copy_if_else(&lhs, &rhs, &mask)?)
+            .view()
+            .to_arrow_host()?;
+        let out = out.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(
+            out.iter().collect::<Vec<_>>(),
+            vec![Some("a"), Some("x"), None, Some("z")]
+        );
+        Ok(())
+    }
+
     #[test]
     fn bit_cast_float64_to_int64_keeps_bits_and_nulls() -> Result<(), Box<dyn std::error::Error>> {
         let values = [

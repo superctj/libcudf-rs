@@ -3,6 +3,8 @@
 
 #include <cudf/column/column.hpp>
 #include <cudf/strings/contains.hpp>
+#include <cudf/strings/regex/regex_program.hpp>
+#include <cudf/strings/replace_re.hpp>
 #include <cudf/strings/strings_column_view.hpp>
 
 #include <stdexcept>
@@ -31,6 +33,32 @@ namespace libcudf_bridge {
             escape_copy,
             stream.inner,
             mr.inner);
+        stream.inner.synchronize();
+        return std::make_unique<Column>(column_from_unique_ptr(std::move(result)));
+    }
+
+    std::unique_ptr<Column> strings_replace_with_backrefs(
+        const ColumnView& input,
+        const rust::Str pattern,
+        const rust::Str replacement,
+        const CudaStreamView& stream,
+        const DeviceAsyncResourceRef& mr) {
+        if (!input.inner) {
+            throw std::invalid_argument("Cannot use a null column view");
+        }
+        if (input.inner->type().id() != cudf::type_id::STRING) {
+            throw std::invalid_argument("Expected a strings column");
+        }
+        const std::string pattern_copy(pattern.data(), pattern.size());
+        const std::string replacement_copy(replacement.data(), replacement.size());
+        auto program = cudf::strings::regex_program::create(pattern_copy);
+        auto result = cudf::strings::replace_with_backrefs(
+            cudf::strings_column_view(*input.inner),
+            *program,
+            replacement_copy,
+            stream.inner,
+            mr.inner);
+        // The program and the replacement must outlive the GPU work.
         stream.inner.synchronize();
         return std::make_unique<Column>(column_from_unique_ptr(std::move(result)));
     }
