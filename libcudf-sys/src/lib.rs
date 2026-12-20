@@ -33,6 +33,7 @@ pub mod ffi {
         include!("libcudf-sys/src/concatenate.h");
         include!("libcudf-sys/src/copying.h");
         include!("libcudf-sys/src/filling.h");
+        include!("libcudf-sys/src/hashing.h");
         include!("libcudf-sys/src/stream_compaction.h");
         include!("libcudf-sys/src/version.h");
         include!("libcudf-sys/src/binaryop.h");
@@ -855,6 +856,14 @@ pub mod ffi {
         #[rust_name = "concatenate_columns"]
         fn concatenate(
             views: &[UniquePtr<ColumnView>],
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
+        /// MurmurHash3 (32-bit) of each row of the table, as a UINT32 column.
+        fn murmurhash3_x86_32(
+            input: &TableView,
+            seed: u32,
             stream: &CudaStreamView,
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;

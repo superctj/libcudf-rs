@@ -28,6 +28,7 @@ mod data_type;
 mod device_resource;
 mod errors;
 mod group_by;
+mod hashing;
 mod join;
 mod operations;
 mod pinned;
@@ -46,6 +47,7 @@ pub use cudf_array::*;
 pub use cudf_reference::CuDFRef;
 pub use errors::{CuDFError, Result};
 pub use group_by::*;
+pub use hashing::murmurhash3_x86_32;
 pub use join::{
     cross_join, full_join, inner_join, left_anti_join, left_join, left_semi_join,
     CuDFFilteredHashJoinArgs, CuDFHashJoin, CuDFNullEquality,
