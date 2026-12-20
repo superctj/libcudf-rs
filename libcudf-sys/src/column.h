@@ -105,6 +105,14 @@ namespace libcudf_bridge {
         const DeviceAsyncResourceRef &mr);
 
     // Cast a column to a different data type
+    /// Reinterpret the bits of each element as `target_type` (same size), copied into a
+    /// new column (cudf::bit_cast gives a view of the same memory).
+    [[nodiscard]] std::unique_ptr<Column> bit_cast_copy(
+        const ColumnView &input,
+        const DataType &target_type,
+        const CudaStreamView &stream,
+        const DeviceAsyncResourceRef &mr);
+
     [[nodiscard]] std::unique_ptr<Column> cast(
         const ColumnView &input,
         const DataType &target_type,

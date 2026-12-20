@@ -187,6 +187,21 @@ namespace libcudf_bridge {
         return result;
     }
 
+    std::unique_ptr<Column> bit_cast_copy(
+        const ColumnView &input,
+        const DataType &target_type,
+        const CudaStreamView &stream,
+        const DeviceAsyncResourceRef &mr) {
+        if (!input.inner) {
+            throw std::runtime_error("Cannot bit-cast null column view");
+        }
+        // Throws (as a Rust error) unless the types have the same size and layout.
+        auto view = cudf::bit_cast(*input.inner, target_type.inner);
+        auto result = std::make_unique<Column>();
+        result->inner = std::make_unique<cudf::column>(view, stream.inner, mr.inner);
+        return result;
+    }
+
     // Extract a scalar from a column at the specified index
     std::unique_ptr<Scalar> get_element(
         const ColumnView &column,

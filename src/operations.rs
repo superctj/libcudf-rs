@@ -261,8 +261,61 @@ pub fn cast(column: &CuDFColumnView, target_type: &DataType) -> Result<CuDFColum
     CuDFColumn::try_from_inner_on_stream(result, execution_stream)
 }
 
+/// Reinterprets each element's bits as `target_type`, which must have the same size and
+/// layout (e.g. Float64 to Int64), into a new column. NULLs stay NULL.
+pub fn bit_cast(column: &CuDFColumnView, target_type: &DataType) -> Result<CuDFColumn, CuDFError> {
+    let cudf_dt = arrow_type_to_cudf_data_type(target_type).ok_or_else(|| {
+        CuDFError::ArrowError(ArrowError::NotYetImplemented(format!(
+            "Arrow type {} not supported in cuDF bit_cast",
+            target_type
+        )))
+    })?;
+    let execution_stream = column.execution_stream();
+    // SAFETY: `execution_stream` outlives `stream`, which is used only during this call.
+    let stream = unsafe { execution_stream.view()? };
+    let mr = ffi::get_current_device_resource_ref();
+    let result = ffi::bit_cast_copy(
+        column.inner(),
+        &cudf_dt,
+        stream_ref(&stream)?,
+        resource_ref(&mr)?,
+    )?;
+    CuDFColumn::try_from_inner_on_stream(result, execution_stream)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bit_cast_float64_to_int64_keeps_bits_and_nulls() -> Result<(), Box<dyn std::error::Error>> {
+        let values = [
+            Some(1.5_f64),
+            None,
+            Some(-0.0),
+            Some(f64::NAN),
+            Some(-f64::INFINITY),
+        ];
+        let column = CuDFColumn::try_from_arrow_host(&Float64Array::from(values.to_vec()))?;
+        let bits = bit_cast(
+            &std::sync::Arc::new(column).view(),
+            &arrow_schema::DataType::Int64,
+        )?;
+        let result = std::sync::Arc::new(bits).view().to_arrow_host()?;
+        let result = result.as_any().downcast_ref::<Int64Array>().unwrap();
+        let expected: Vec<Option<i64>> = values
+            .iter()
+            .map(|v| v.map(|f| f.to_bits() as i64))
+            .collect();
+        assert_eq!(result.iter().collect::<Vec<_>>(), expected);
+        // Different sizes are an error, not a crash.
+        let column = CuDFColumn::try_from_arrow_host(&Float64Array::from(vec![1.0]))?;
+        assert!(bit_cast(
+            &std::sync::Arc::new(column).view(),
+            &arrow_schema::DataType::Int32
+        )
+        .is_err());
+        Ok(())
+    }
+
     use super::*;
     use arrow::array::*;
     use arrow_schema::{Field, Schema};

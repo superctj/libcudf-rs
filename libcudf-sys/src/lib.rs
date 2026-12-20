@@ -1544,6 +1544,14 @@ pub mod ffi {
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;
 
+        /// Reinterpret each element's bits as another type of the same size (a copy)
+        fn bit_cast_copy(
+            input: &ColumnView,
+            target_type: &DataType,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
         /// Cast a column to a different data type using GPU-native cudf::cast
         fn cast(
             input: &ColumnView,
