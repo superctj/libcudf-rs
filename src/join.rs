@@ -969,6 +969,77 @@ pub fn full_join(
     )
 }
 
+/// Reusable semi/anti join built from a fixed build-side key table: answers, for
+/// each probe row, whether its keys occur among the build keys.
+///
+/// The build-side table is kept alive for the lifetime of this object.
+pub struct CuDFFilteredJoin {
+    inner: UniquePtr<ffi::FilteredJoin>,
+    _build_keepalive: Option<Arc<dyn CuDFRef>>,
+}
+
+impl CuDFFilteredJoin {
+    /// Build the filtered join from the selected build-side key columns.
+    pub fn try_new(
+        build: &CuDFTableView,
+        build_on: &[usize],
+        null_equality: CuDFNullEquality,
+    ) -> Result<Self, CuDFError> {
+        let build_keys = select_cols(build, build_on)?;
+        let stream = crate::stream::execution_stream()?;
+        let inner = ffi::filtered_join_create(
+            &build_keys,
+            null_equality.into_sys() as i32,
+            DEFAULT_JOIN_LOAD_FACTOR,
+            stream_ref(&stream)?,
+        )?;
+        Ok(Self {
+            inner,
+            _build_keepalive: build.keepalive.clone(),
+        })
+    }
+
+    /// Indices (INT32) of the probe rows whose keys match at least one build row.
+    pub fn semi_join_indices(
+        &self,
+        probe: &CuDFTableView,
+        probe_on: &[usize],
+    ) -> Result<CuDFColumnView, CuDFError> {
+        let probe_keys = select_cols(probe, probe_on)?;
+        let stream = crate::stream::execution_stream()?;
+        let resource = ffi::get_current_device_resource_ref();
+        let indices = Arc::new(JoinIndexVector::try_from_inner(
+            ffi::filtered_join_semi_join(
+                &self.inner,
+                &probe_keys,
+                stream_ref(&stream)?,
+                resource_ref(&resource)?,
+            )?,
+        )?);
+        indices.view()
+    }
+
+    /// Indices (INT32) of the probe rows whose keys match no build row.
+    pub fn anti_join_indices(
+        &self,
+        probe: &CuDFTableView,
+        probe_on: &[usize],
+    ) -> Result<CuDFColumnView, CuDFError> {
+        let probe_keys = select_cols(probe, probe_on)?;
+        let stream = crate::stream::execution_stream()?;
+        let resource = ffi::get_current_device_resource_ref();
+        let indices = Arc::new(JoinIndexVector::try_from_inner(
+            ffi::filtered_join_anti_join(
+                &self.inner,
+                &probe_keys,
+                stream_ref(&stream)?,
+                resource_ref(&resource)?,
+            )?,
+        )?);
+        indices.view()
+    }
+}
+
 /// Perform a left semi join - return only left rows that have at least one match.
 ///
 /// Only left columns are included in the output.
@@ -1148,6 +1219,21 @@ mod tests {
         )?;
         assert_eq!(result.num_rows(), 2); // keys 2 and 3 match
         assert_eq!(result.num_columns(), 4); // left.key, left.val, right.key, right.val
+        Ok(())
+    }
+
+    #[test]
+    fn test_reusable_filtered_join() -> Result<(), Box<dyn std::error::Error>> {
+        let build = make_table(vec![2, 3, 3], vec![20, 30, 31]);
+        let join = CuDFFilteredJoin::try_new(&build.into_view(), &[0], CuDFNullEquality::Unequal)?;
+        // Probed twice: the build side is reused; duplicate build keys count once.
+        for (probe_keys, semi_rows, anti_rows) in [(vec![1, 2, 3, 4, 3], 3, 2), (vec![3, 9], 1, 1)]
+        {
+            let n = probe_keys.len();
+            let probe = make_table(probe_keys, vec![0; n]).into_view();
+            assert_eq!(join.semi_join_indices(&probe, &[0])?.len(), semi_rows);
+            assert_eq!(join.anti_join_indices(&probe, &[0])?.len(), anti_rows);
+        }
         Ok(())
     }
 

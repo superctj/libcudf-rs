@@ -51,7 +51,7 @@ pub use group_by::*;
 pub use hashing::murmurhash3_x86_32;
 pub use join::{
     cross_join, full_join, inner_join, left_anti_join, left_join, left_semi_join,
-    CuDFFilteredHashJoinArgs, CuDFHashJoin, CuDFNullEquality,
+    CuDFFilteredHashJoinArgs, CuDFFilteredJoin, CuDFHashJoin, CuDFNullEquality,
 };
 pub use libcudf_sys::NullPolicy;
 pub use operations::{
