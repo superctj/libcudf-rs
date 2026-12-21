@@ -18,4 +18,14 @@ namespace libcudf_bridge {
         const ColumnView& input,
         const CudaStreamView& stream,
         const DeviceAsyncResourceRef& mr);
+
+    /// Characters [start, stop) of each string (code points, from 0; no stop: to the
+    /// end); NULL stays NULL.
+    [[nodiscard]] std::unique_ptr<Column> strings_slice(
+        const ColumnView& input,
+        int32_t start,
+        int32_t stop,
+        bool has_stop,
+        const CudaStreamView& stream,
+        const DeviceAsyncResourceRef& mr);
 } // namespace libcudf_bridge

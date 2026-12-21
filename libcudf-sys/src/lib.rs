@@ -878,6 +878,17 @@ pub mod ffi {
             mr: &DeviceAsyncResourceRef,
         ) -> Result<UniquePtr<Column>>;
 
+        /// Characters [start, stop) of each string (code points, from 0; `has_stop` false:
+        /// to the end); NULL stays NULL.
+        fn strings_slice(
+            input: &ColumnView,
+            start: i32,
+            stop: i32,
+            has_stop: bool,
+            stream: &CudaStreamView,
+            mr: &DeviceAsyncResourceRef,
+        ) -> Result<UniquePtr<Column>>;
+
         /// SQL LIKE as a BOOL8 column (`%`, `_`, optional one-byte escape); NULL stays NULL.
         fn strings_like(
             input: &ColumnView,
